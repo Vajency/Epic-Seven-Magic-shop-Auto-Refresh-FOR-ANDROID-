@@ -1,1 +1,23 @@
-# Epic-Seven-Magic-shop-Auto-Refresh-FOR-ANDROID-
+# itu's bot (android)
+
+Android port of the itu's bot / nixieda's [secret-shop-helper](https://github.com/nixieda/secret-shop-helper) (MIT).
+A small floating cat panel that sits on top of Epic Seven, refreshes the Secret Shop and buys
+Covenant Bookmarks and Mystic Medals (Friendship Points optional).
+
+## Get the APK (no building on the phone)
+1. Make a GitHub repo and push this folder (or upload it from a PC).
+
+   (or tag `v1.0` and grab `SecretShopCat.apk` from Releases). Open that link on the phone and install it.
+
+## Use
+1. Open the app, finish steps 1-3: allow *display over other apps*, turn on *Accessibility > itu's bot*, press **START THE CAT** and allow screen capture.
+   (Android 13+ sideloaded apps: App info > ⋮ > *Allow restricted settings* first, then the accessibility switch works.)
+2. Open Epic Seven in landscape, go to the Secret Shop.
+3. On the floating cat: ⚙ to pick items and number of refreshes (3 skystones each), then **START**. **STOP** or ✕ ends it.
+   **LOOK** is a dry run: it tells you what it sees and saves an annotated picture (Android/data/com.secretshopcat/files/captures) without tapping.
+   "–" shrinks the panel to a cat bubble; drag the title to move it.
+
+## Notes
+- Detection images and numbers come from the PC client at 1769x995. If LOOK says "Shop open: no" on a phone, try the
+  "Game fills the whole screen" switch, and "Slow phone mode" if taps get missed.
+- Unofficial; automating the game may break its rules. Use at your own risk. Epic Seven belongs to Smilegate.
