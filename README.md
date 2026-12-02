@@ -11,7 +11,6 @@
 ## Notes
 - Detection images and numbers come from the PC client at 1769x995. If LOOK says "Shop open: no" on a phone, try the
   "Game fills the whole screen" switch, and "Slow phone mode" if taps get missed.
-- Unofficial; automating the game may break its rules. Use at your own risk. Epic Seven belongs to Smilegate.
 
 ## Links
 - discord: https://discord.gg/EpUtBnFBbg
