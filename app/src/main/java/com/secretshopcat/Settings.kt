@@ -8,9 +8,10 @@ class Settings(context: Context) {
     fun itemOn(item: Item) = p.getBoolean("item_${item.key}", item.default)
     fun setItem(item: Item, on: Boolean) = p.edit().putBoolean("item_${item.key}", on).apply()
 
-    var refreshes: Int
-        get() = p.getInt("refreshes", 100)
-        set(v) = p.edit().putInt("refreshes", v.coerceIn(1, 9999)).apply()
+    /** Skystones to spend (3 per refresh). Older installs keep the number of refreshes they had. */
+    var stones: Int
+        get() = p.getInt("stones", p.getInt("refreshes", 100) * REFRESH_COST)
+        set(v) = p.edit().putInt("stones", v.coerceIn(REFRESH_COST, 999_999)).apply()
 
     /** True when the game UI is stretched over the whole screen instead of a centred 16:9 area. */
     var stretch: Boolean

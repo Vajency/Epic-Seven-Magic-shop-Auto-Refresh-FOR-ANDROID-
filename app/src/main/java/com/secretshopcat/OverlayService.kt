@@ -24,6 +24,14 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.widget.CheckBox
+import android.widget.EditText
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -69,6 +77,7 @@ class OverlayService : Service() {
 
     // views
     private lateinit var root: LinearLayout
+    private var typing = false
     private lateinit var bubble: ImageView
     private lateinit var rootParams: WindowManager.LayoutParams
     private lateinit var bubbleParams: WindowManager.LayoutParams
@@ -78,7 +87,8 @@ class OverlayService : Service() {
     private lateinit var settingsBox: LinearLayout
     private lateinit var startBtn: TextView
     private lateinit var lookBtn: TextView
-    private lateinit var refreshesText: TextView
+    private lateinit var stonesInput: EditText
+    private lateinit var stonesNote: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -216,7 +226,7 @@ class OverlayService : Service() {
         makeDraggable(bubble, bubbleParams, bubble) { showPanel(true) }
 
         // --- panel
-        root = LinearLayout(this).apply {
+        root = Panel(this).apply {
             orientation = LinearLayout.VERTICAL
             background = pill(BG, 3).apply { setStroke(dp(2), ACCENT) }
             setPadding(dp(10), dp(8), dp(10), dp(10))
@@ -244,17 +254,40 @@ class OverlayService : Service() {
             visibility = View.GONE
         }
         for (item in ITEMS) settingsBox.addView(check(item.name, settings.itemOn(item)) { settings.setItem(item, it) })
-        val stepper = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        stepper.addView(label("refreshes", 12f), LinearLayout.LayoutParams(0, -2, 1f))
-        refreshesText = label("", 13f, GOLD, true).apply { gravity = Gravity.CENTER }
-        stepper.addView(smallBtn("-") { settings.refreshes = settings.refreshes - step(); showRefreshes() })
-        stepper.addView(refreshesText, LinearLayout.LayoutParams(dp(92), -2))
-        stepper.addView(smallBtn("+") { settings.refreshes = settings.refreshes + step(); showRefreshes() })
-        settingsBox.addView(stepper)
+        val stonesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        stonesRow.addView(label("skystones", 12f), LinearLayout.LayoutParams(0, -2, 1f))
+        stonesInput = EditText(this).apply {
+            setText(settings.stones.toString())
+            textSize = 13f
+            setTextColor(GOLD)
+            setHintTextColor(MUTED)
+            hint = "300"
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            gravity = Gravity.CENTER
+            filters = arrayOf(InputFilter.LengthFilter(6))
+            background = pill(0xFF08101F.toInt()).apply { setStroke(dp(1), ACCENT) }
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setSelectAllOnFocus(true)
+            setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_DOWN && !typing) enableTyping(true); false }
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) { finishTyping(); true } else false
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { showStonesNote() }
+            })
+        }
+        stonesRow.addView(stonesInput, LinearLayout.LayoutParams(dp(96), -2))
+        settingsBox.addView(stonesRow)
+        stonesNote = label("", 11f, MUTED).apply { gravity = Gravity.END }
+        settingsBox.addView(stonesNote)
         settingsBox.addView(check("game fills the whole screen", settings.stretch) { settings.stretch = it })
         settingsBox.addView(check("slow phone mode", settings.slow) { settings.slow = it })
         root.addView(settingsBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-        showRefreshes()
+        showStonesNote()
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         startBtn = bigBtn("start", ACCENT) { toggleRun() }
@@ -268,8 +301,53 @@ class OverlayService : Service() {
         startBob(false)
     }
 
-    private fun step() = if (settings.refreshes < 20) 1 else if (settings.refreshes < 100) 5 else 10
-    private fun showRefreshes() { refreshesText.text = "${settings.refreshes} (${settings.refreshes * REFRESH_COST} stones)" }
+    /** The panel normally never takes focus (so the game keeps it). While typing, it does, so the keyboard can open. */
+    private fun enableTyping(on: Boolean) {
+        if (root.parent == null || typing == on) return
+        typing = on
+        val flags = rootParams.flags
+        rootParams.flags = if (on) flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        else flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        wm.updateViewLayout(root, rootParams)
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        if (on) {
+            ui.postDelayed({
+                if (typing) { stonesInput.requestFocus(); imm.showSoftInput(stonesInput, InputMethodManager.SHOW_IMPLICIT) }
+            }, 150)
+        } else {
+            stonesInput.clearFocus()
+            imm.hideSoftInputFromWindow(stonesInput.windowToken, 0)
+        }
+    }
+
+    /** Saves the typed number (if it is a valid one) and gives focus back to the game. */
+    private fun finishTyping() {
+        val typed = stonesInput.text.toString().toIntOrNull()
+        if (typed != null && typed >= REFRESH_COST) settings.stones = typed
+        stonesInput.setText(settings.stones.toString())
+        enableTyping(false)
+        showStonesNote()
+    }
+
+    private fun showStonesNote() {
+        val typed = stonesInput.text.toString().toIntOrNull()
+        stonesNote.text = if (typed == null || typed < REFRESH_COST) "type at least $REFRESH_COST" else "= ${typed / REFRESH_COST} refreshes"
+    }
+
+    private inner class Panel(context: Context) : LinearLayout(context) {
+        override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+            super.onWindowFocusChanged(hasWindowFocus)
+            if (!hasWindowFocus && typing) finishTyping()
+        }
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (typing && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP) finishTyping()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+    }
 
     private fun showPanel(show: Boolean) {
         if (show) {
@@ -360,6 +438,13 @@ class OverlayService : Service() {
         if (capturer?.isPortrait() == true) { setStatus("rotate to landscape first (open the game).", BAD); return }
         val items = ITEMS.filter { settings.itemOn(it) }
         if (items.isEmpty()) { setStatus("tick at least one item in opts.", BAD); return }
+        val typed = stonesInput.text.toString().toIntOrNull()
+        if (typed == null || typed < REFRESH_COST) {
+            settingsBox.visibility = View.VISIBLE
+            setStatus("type how many skystones to spend in opts (at least $REFRESH_COST).", BAD); return
+        }
+        settings.stones = typed
+        if (typing) finishTyping()
         startRun(items)
     }
 
@@ -367,7 +452,7 @@ class OverlayService : Service() {
         working = true; stopFlag = false
         setRunningUi(true)
         setStatus("starting... keep the secret shop open.", TEXT)
-        val limits = Limits(stones = settings.refreshes * REFRESH_COST)
+        val limits = Limits(stones = settings.stones)
         val io = io()
         botThread = Thread {
             val bot = Bot(io, models, screens, items) { msg -> ui.post { setStatus(msg, TEXT) } }

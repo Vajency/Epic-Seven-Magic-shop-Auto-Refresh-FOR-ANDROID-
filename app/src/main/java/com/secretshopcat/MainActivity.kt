@@ -82,6 +82,19 @@ class MainActivity : Activity() {
             button("open accessibility settings", 0xFF1E3A6B.toInt()) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         card("3. start", "allow screen capture so it can see the shop. then open the secret shop and press start on the cat panel.", null, startBtn)
 
+        fun link(label: String, shown: String, url: String) {
+            col.addView(text("$label  $shown", 13f, ACCENT, true).apply {
+                paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                setOnClickListener {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        link("discord server", "discord.gg/EpUtBnFBbg", "https://discord.gg/EpUtBnFBbg")
+        link("youtube channel", "youtube.com/@baloneybalobal", "https://www.youtube.com/@baloneybalobal")
+
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
 
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
