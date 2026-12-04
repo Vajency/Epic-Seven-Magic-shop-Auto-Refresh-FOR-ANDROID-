@@ -1,4 +1,6 @@
+!! JOIN THE DISCORD FOR APP UPDATES !! 
 
+https://discord.gg/YVpwkxTVw
 
 ## Use
 1. Open the app, finish steps 1-3: allow *display over other apps*, turn on *Accessibility > itu's bot*, press **START THE CAT** and allow screen capture.
