@@ -2,6 +2,8 @@
 
 https://discord.gg/YVpwkxTVw
 
+my youtube: https://www.youtube.com/@baloneybalobal/videos
+
 ## Use
 1. Open the app, finish steps 1-3: allow *display over other apps*, turn on *Accessibility > itu's bot*, press **START THE CAT** and allow screen capture.
    (Android 13+ sideloaded apps: App info > ⋮ > *Allow restricted settings* first, then the accessibility switch works.)
