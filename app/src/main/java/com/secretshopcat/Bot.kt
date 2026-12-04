@@ -96,8 +96,8 @@ class Bot(
     }
 
     private fun requireShop(frame: Mat) {
-        if (Vision.isBlank(frame)) throw Stop("cant see the game (black screen). make sure the game is in front.")
-        if (!inShop(frame)) throw Stop("the secret shop is not open.")
+        if (Vision.isBlank(frame)) throw Stop(tr("b_black"))
+        if (!inShop(frame)) throw Stop(tr("b_notopen"))
         freeGreen = Vision.greenFraction(frame, REFRESH_STRIP)
     }
 
@@ -121,7 +121,7 @@ class Bot(
 
     private fun openDialog(point: IntArray, model: Mat, dx: Int, action: String): Pair<IntArray, Mat> {
         for (attempt in 0 until 3) {
-            if (attempt > 0) log("the game ignored the tap for $action, tapping again.")
+            if (attempt > 0) log(tr("b_ignored", "action" to action))
             io.click(point[0], point[1])
             for (i in 0 until 30) {
                 io.wait(0.01)
@@ -133,7 +133,7 @@ class Bot(
                 }
             }
         }
-        throw Stop("the popup for $action never showed up.")
+        throw Stop(tr("b_nopopup", "action" to action))
     }
 
     private fun confirm(button: IntArray, model: Mat, action: String) {
@@ -151,7 +151,7 @@ class Bot(
             if (Vision.bestMatch(frame, DIALOG_REGION, model, SCALES).score >= DIALOG_BUTTON_THRESHOLD) {
                 if (clicks == 3) { stuck = true; break }
                 clicks++
-                log("the game ignored the tap for $action, tapping again.")
+                log(tr("b_ignored", "action" to action))
                 io.click(button[0], button[1])
             } else if (neutral < 2) {
                 neutral++
@@ -159,14 +159,14 @@ class Bot(
             }
             last = now()
         }
-        if (!stuck) throw Stop("the game didnt respond for 40 s (loading or internet). check the game.")
-        throw Stop("the popup for $action didnt close after the tap.")
+        if (!stuck) throw Stop(tr("b_noresp"))
+        throw Stop(tr("b_noclose", "action" to action))
     }
 
     private fun buy(item: Item, yIcon: Int) {
-        val action = "buying ${item.name}"
+        val action = tr("act_buying", "item" to item.label)
         val (button, frame) = openDialog(intArrayOf(BUY_X, yIcon + DY_BUY), screens.getValue("buy"), DX_BUY, action)
-        if (!dialogShows(frame, item)) throw Stop("the buy window doesnt show ${item.name}, so i didnt confirm. check it and buy by hand if needed.")
+        if (!dialogShows(frame, item)) throw Stop(tr("b_wrongitem", "item" to item.label))
         confirm(button, screens.getValue("buy"), action)
         val start = now()
         var attempt = 0
@@ -177,14 +177,14 @@ class Bot(
             if (isFree(f)) {
                 if (!buyButtonActive(f, yIcon)) {
                     purchases[item] = bought(item) + 1
-                    log("bought ${item.name}, total ${bought(item)}")
+                    log(tr("b_bought", "item" to item.label, "n" to bought(item)))
                     return
                 }
             } else if (attempt == 40 || attempt == 80) {
                 io.click(NEUTRAL_POINT[0], NEUTRAL_POINT[1])
             }
         }
-        throw Stop("couldnt confirm that ${item.name} was bought.")
+        throw Stop(tr("b_noconfirm", "item" to item.label))
     }
 
     // ---------- list ----------
@@ -202,7 +202,7 @@ class Bot(
     private fun scrollDown(): Mat {
         var after: Mat = io.capture()
         for (attempt in 0 until 3) {
-            if (attempt > 0) log("list didnt reach the end, scrolling again.")
+            if (attempt > 0) log(tr("b_listend"))
             io.drag(DRAG_X, DRAG_LOW, DRAG_HIGH, attempt)
             val (f, arrived) = stableFrame({ atEnd(it) }, LIST_TRIES)
             after = f
@@ -257,13 +257,13 @@ class Bot(
             val n = if (item in unseen) (listsWithoutSeeing[item] ?: 0) + 1 else 0
             listsWithoutSeeing[item] = n
             val max = item.maxUnseen
-            if (max != null && n >= max) throw Stop("$n lists in a row without ${item.name}. thats rare, check the game.")
+            if (max != null && n >= max) throw Stop(tr("b_unseen", "n" to n, "item" to item.label))
         }
     }
 
     private fun refresh(before: Mat): Mat {
         requireShop(before)
-        val action = "refreshing"
+        val action = tr("act_refreshing")
         val (button, _) = openDialog(REFRESH_BUTTON, screens.getValue("confirm"), DX_CONFIRM, action)
         confirm(button, screens.getValue("confirm"), action)
         val start = now()
@@ -276,7 +276,7 @@ class Bot(
                 return stableFrame({ newListReady(it) }, NEW_LIST_TRIES).first
             }
         }
-        throw Stop("list didnt change for 40 s after refreshing. check your internet and if the game took the skystones.")
+        throw Stop(tr("b_listsame"))
     }
 
     fun run(limits: Limits) {
@@ -290,16 +290,15 @@ class Bot(
             checkSeenItems()
             frame = refresh(frame)
             val total = limits.refreshes
-            log(if (total == null) "refresh $refreshes" else "refresh $refreshes of $total")
+            log(if (total == null) tr("b_refresh", "n" to refreshes) else tr("b_refresh_of", "n" to refreshes, "total" to total))
             frame = sweepList(frame)
         }
     }
 
     fun summary(): String {
-        val gold = "%,d".format(goldSpent())
-        val sb = StringBuilder("refreshes: $refreshes (${refreshes * REFRESH_COST} skystones)")
-        for (item in items) sb.append("\n${item.name}: ${bought(item)}")
-        sb.append("\ngold spent: $gold")
+        val sb = StringBuilder(tr("sum_refreshes", "n" to refreshes, "stones" to refreshes * REFRESH_COST))
+        for (item in items) sb.append("\n" + item.label + ": " + bought(item))
+        sb.append("\n" + tr("sum_gold", "n" to "%,d".format(goldSpent())))
         return sb.toString()
     }
 
@@ -307,17 +306,17 @@ class Bot(
 
     /** Look only: describes what the bot sees, without tapping anything. */
     fun look(frame: Mat): Pair<String, List<IntArray>> {
-        val sb = StringBuilder("shop open: ${if (inShop(frame)) "yes" else "no"}")
+        val sb = StringBuilder(tr("look_shop", "v" to tr(if (inShop(frame)) "yes" else "no")))
         val marks = ArrayList<IntArray>()
         for ((item, model) in models) {
             val m = Vision.bestMatch(frame, COLUMN_ICONS, model, SCALES)
             val score = "%.2f".format(m.score)
             if (m.score < item.threshold) {
-                sb.append("\n${item.name}: not visible (best $score)")
+                sb.append("\n" + tr("look_notvisible", "item" to item.label, "score" to score))
                 continue
             }
-            val state = if (buyButtonActive(frame, m.y)) "active" else "inactive"
-            sb.append("\n${item.name}: row y=${m.y}, $score, button $state")
+            val state = tr(if (buyButtonActive(frame, m.y)) "active" else "inactive")
+            sb.append("\n" + tr("look_found", "item" to item.label, "y" to m.y, "score" to score, "state" to state))
             marks.add(intArrayOf(BUY_X, m.y + DY_BUY))
         }
         return Pair(sb.toString(), marks)

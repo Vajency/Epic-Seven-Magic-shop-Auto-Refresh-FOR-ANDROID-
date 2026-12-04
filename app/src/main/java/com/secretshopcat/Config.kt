@@ -93,4 +93,7 @@ data class Limits(
 }
 
 open class Stop(message: String) : Exception(message)
-class UserStop : Stop("you stopped it.")
+class UserStop : Stop(tr("user_stop"))
+
+/** Item name in the chosen language. */
+val Item.label: String get() = tr("item_" + key)

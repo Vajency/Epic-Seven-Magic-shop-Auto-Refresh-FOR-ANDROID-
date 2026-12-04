@@ -24,6 +24,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.widget.CheckBox
+import android.util.TypedValue
 import android.widget.EditText
 import android.text.Editable
 import android.text.InputFilter
@@ -110,11 +111,12 @@ class OverlayService : Service() {
 
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         settings = Settings(this)
+        Lang.code = settings.lang ?: "en"
 
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val mp = mpm.getMediaProjection(code, data)
         mp.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { ui.post { setStatus("screen capture ended. reopen the app to start again.", BAD); shutdown() } }
+            override fun onStop() { ui.post { setStatus(tr("st_capture_ended"), BAD); shutdown() } }
         }, ui)
         projection = mp
         capturer = Capturer(this, mp, settings)
@@ -122,7 +124,7 @@ class OverlayService : Service() {
         try { loadModels() } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
         buildUi()
         running = true
-        setStatus("open the secret shop in the game, then press start.", MUTED)
+        setStatus(tr("st_open_shop"), MUTED)
         return START_NOT_STICKY
     }
 
@@ -132,8 +134,8 @@ class OverlayService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel("cat", "itu's bot", NotificationManager.IMPORTANCE_LOW))
         return Notification.Builder(this, "cat")
-            .setContentTitle("itu's bot is running")
-            .setContentText("tap the little cat to open the panel.")
+            .setContentTitle(tr("notif_title"))
+            .setContentText(tr("notif_text"))
             .setSmallIcon(R.drawable.cat)
             .build()
     }
@@ -167,12 +169,21 @@ class OverlayService : Service() {
 
     private fun label(text: String, size: Float = 12f, color: Int = TEXT, bold: Boolean = false) =
         TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color)
+            this.text = text; setTextSize(TypedValue.COMPLEX_UNIT_DIP, size); setTextColor(color)
             typeface = if (bold) Typeface.create(Typeface.MONOSPACE, Typeface.BOLD) else Typeface.MONOSPACE
         }
 
     private fun smallBtn(text: String, onTap: () -> Unit) = label(text, 16f, TEXT, true).apply {
         setPadding(dp(8), dp(2), dp(8), dp(2)); gravity = Gravity.CENTER
+        setOnClickListener { onTap() }
+    }
+
+    private fun tabBtn(text: String, onTap: () -> Unit) = label(text, 11f, TEXT, true).apply {
+        gravity = Gravity.CENTER
+        setPadding(dp(2), dp(7), dp(2), dp(7))
+        background = pill(PANEL)
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setOnClickListener { onTap() }
     }
 
@@ -184,7 +195,7 @@ class OverlayService : Service() {
     }
 
     private fun check(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = CheckBox(this).apply {
-        this.text = text; textSize = 12f; setTextColor(TEXT)
+        this.text = text; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f); setTextColor(TEXT)
         buttonTintList = ColorStateList.valueOf(ACCENT)
         isChecked = checked
         setOnCheckedChangeListener { _, v -> onChange(v) }
@@ -234,11 +245,15 @@ class OverlayService : Service() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         cat = ImageView(this).apply { setImageDrawable(catA) }
         header.addView(cat, LinearLayout.LayoutParams(dp(32), dp(32)))
-        header.addView(label("  itu's bot", 13f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(smallBtn("opts") { settingsBox.visibility = if (settingsBox.visibility == View.GONE) View.VISIBLE else View.GONE })
-        header.addView(smallBtn("hide") { showPanel(false) })
-        header.addView(smallBtn("quit") { if (working) stopFlag = true; shutdown() })
+        header.addView(label("  itu's bot", 14f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabs.addView(tabBtn(tr("opts")) { settingsBox.visibility = if (settingsBox.visibility == View.GONE) View.VISIBLE else View.GONE },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        tabs.addView(tabBtn(tr("hide")) { showPanel(false) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        tabs.addView(tabBtn(tr("quit")) { if (working) stopFlag = true; shutdown() }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         rootParams = layoutParams()
         makeDraggable(header, rootParams, root)
 
@@ -253,12 +268,11 @@ class OverlayService : Service() {
             setPadding(dp(8), dp(6), dp(8), dp(6))
             visibility = View.GONE
         }
-        for (item in ITEMS) settingsBox.addView(check(item.name, settings.itemOn(item)) { settings.setItem(item, it) })
-        val stonesRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        stonesRow.addView(label("skystones", 12f), LinearLayout.LayoutParams(0, -2, 1f))
+        for (item in ITEMS) settingsBox.addView(check(item.label, settings.itemOn(item)) { settings.setItem(item, it) })
+        settingsBox.addView(label(tr("skystones"), 12f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         stonesInput = EditText(this).apply {
             setText(settings.stones.toString())
-            textSize = 13f
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
             setTextColor(GOLD)
             setHintTextColor(MUTED)
             hint = "300"
@@ -280,23 +294,23 @@ class OverlayService : Service() {
                 override fun afterTextChanged(s: Editable?) { showStonesNote() }
             })
         }
-        stonesRow.addView(stonesInput, LinearLayout.LayoutParams(dp(96), -2))
-        settingsBox.addView(stonesRow)
+        settingsBox.addView(stonesInput, LinearLayout.LayoutParams(-1, -2))
         stonesNote = label("", 11f, MUTED).apply { gravity = Gravity.END }
         settingsBox.addView(stonesNote)
-        settingsBox.addView(check("game fills the whole screen", settings.stretch) { settings.stretch = it })
-        settingsBox.addView(check("slow phone mode", settings.slow) { settings.slow = it })
+        settingsBox.addView(check(tr("opt_stretch"), settings.stretch) { settings.stretch = it })
+        settingsBox.addView(check(tr("opt_slow"), settings.slow) { settings.slow = it })
         root.addView(settingsBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         showStonesNote()
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        startBtn = bigBtn("start", ACCENT) { toggleRun() }
-        lookBtn = bigBtn("look", 0xFF1E3A6B.toInt()) { look() }
+        startBtn = bigBtn(tr("start"), ACCENT) { toggleRun() }
+        lookBtn = bigBtn(tr("look"), 0xFF1E3A6B.toInt()) { look() }
         row.addView(startBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         row.addView(lookBtn, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-        rootParams.width = dp(230)
+        val longSide = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
+        rootParams.width = (longSide * 0.34).toInt().coerceIn(dp(200), dp(250)).coerceAtMost((longSide * 0.6).toInt())
         wm.addView(root, rootParams)
         startBob(false)
     }
@@ -331,7 +345,7 @@ class OverlayService : Service() {
 
     private fun showStonesNote() {
         val typed = stonesInput.text.toString().toIntOrNull()
-        stonesNote.text = if (typed == null || typed < REFRESH_COST) "type at least $REFRESH_COST" else "= ${typed / REFRESH_COST} refreshes"
+        stonesNote.text = if (typed == null || typed < REFRESH_COST) tr("need_min", "n" to REFRESH_COST) else tr("refreshes_note", "n" to (typed / REFRESH_COST))
     }
 
     private inner class Panel(context: Context) : LinearLayout(context) {
@@ -386,7 +400,7 @@ class OverlayService : Service() {
     private fun setStatus(text: String, color: Int = TEXT) { status.text = text; status.setTextColor(color) }
 
     private fun setRunningUi(on: Boolean) {
-        startBtn.text = if (on) "stop" else "start"
+        startBtn.text = tr(if (on) "stop" else "start")
         startBtn.background = pill(if (on) 0xFFE0566F.toInt() else ACCENT)
         startBob(on)
         if (on) settingsBox.visibility = View.GONE
@@ -394,10 +408,15 @@ class OverlayService : Service() {
 
     private fun refreshStats() {
         val bot = activeBot ?: return
-        stats.text = "refreshes ${bot.refreshes}   bookmarks ${bot.bought(ITEMS[0]) * ITEMS[0].quantity}   medals ${bot.bought(ITEMS[1]) * ITEMS[1].quantity}"
+        val books = bot.bought(ITEMS[0]) * ITEMS[0].quantity
+        val medals = bot.bought(ITEMS[1]) * ITEMS[1].quantity
+        stats.text = tr("stat_refreshes") + " " + bot.refreshes + "\n" + tr("stat_bookmarks") + " " + books + "   " + tr("stat_medals") + " " + medals
     }
 
     // ---------------------------------------------------------------- bot control
+
+    private val rnd = java.util.Random()
+    private fun jit(range: Int) = rnd.nextInt(range * 2 + 1) - range
 
     private fun io() = object : GameIO {
         val cap = capturer!!
@@ -406,15 +425,15 @@ class OverlayService : Service() {
             return cap.capture()
         }
         override fun click(x: Int, y: Int) {
-            val acc = BotAccessibilityService.instance ?: throw Stop("accessibility is off, turn it on in settings.")
+            val acc = BotAccessibilityService.instance ?: throw Stop(tr("st_acc_off"))
             if (stopFlag) throw UserStop()
-            val p = cap.toScreen(x, y)
+            val p = cap.toScreen(x + jit(6), y + jit(6))
             acc.tap(p[0], p[1])
         }
         override fun drag(x: Int, y1: Int, y2: Int, slowness: Int) {
-            val acc = BotAccessibilityService.instance ?: throw Stop("accessibility is off, turn it on in settings.")
+            val acc = BotAccessibilityService.instance ?: throw Stop(tr("st_acc_off"))
             if (stopFlag) throw UserStop()
-            val a = cap.toScreen(x, y1); val b = cap.toScreen(x, y2)
+            val a = cap.toScreen(x + jit(30), y1 + jit(15)); val b = cap.toScreen(x, y2 + jit(15))
             val level = slowness + if (settings.slow) 1 else 0
             acc.drag(a[0], a[1], b[1], 140L * (1 + 2 * level))
         }
@@ -431,17 +450,17 @@ class OverlayService : Service() {
     }
 
     private fun toggleRun() {
-        if (working) { stopFlag = true; setStatus("stopping...", MUTED); return }
+        if (working) { stopFlag = true; setStatus(tr("st_stopping"), MUTED); return }
         if (BotAccessibilityService.instance == null) {
-            setStatus("turn on itu's bot in settings, accessibility first.", BAD); return
+            setStatus(tr("st_acc_first"), BAD); return
         }
-        if (capturer?.isPortrait() == true) { setStatus("rotate to landscape first (open the game).", BAD); return }
+        if (capturer?.isPortrait() == true) { setStatus(tr("st_rotate"), BAD); return }
         val items = ITEMS.filter { settings.itemOn(it) }
-        if (items.isEmpty()) { setStatus("tick at least one item in opts.", BAD); return }
+        if (items.isEmpty()) { setStatus(tr("st_tick_item"), BAD); return }
         val typed = stonesInput.text.toString().toIntOrNull()
         if (typed == null || typed < REFRESH_COST) {
             settingsBox.visibility = View.VISIBLE
-            setStatus("type how many skystones to spend in opts (at least $REFRESH_COST).", BAD); return
+            setStatus(tr("st_type_stones", "n" to REFRESH_COST), BAD); return
         }
         settings.stones = typed
         if (typing) finishTyping()
@@ -451,7 +470,7 @@ class OverlayService : Service() {
     private fun startRun(items: List<Item>) {
         working = true; stopFlag = false
         setRunningUi(true)
-        setStatus("starting... keep the secret shop open.", TEXT)
+        setStatus(tr("st_starting"), TEXT)
         val limits = Limits(stones = settings.stones)
         val io = io()
         botThread = Thread {
@@ -464,15 +483,15 @@ class OverlayService : Service() {
             try {
                 io.wait(1.0)
                 bot.run(limits)
-                message = "done!\n" + bot.summary()
+                message = tr("st_done") + "\n" + bot.summary()
             } catch (e: UserStop) {
-                message = "stopped.\n" + bot.summary(); color = MUTED
+                message = tr("st_stopped") + "\n" + bot.summary(); color = MUTED
             } catch (e: Stop) {
                 saveShot("stopped")
-                message = (e.message ?: "stopped.") + "\n" + bot.summary(); color = BAD
+                message = (e.message ?: tr("st_stopped")) + "\n" + bot.summary(); color = BAD
             } catch (e: Exception) {
                 saveShot("error")
-                message = "something broke: ${e.javaClass.simpleName} ${e.message ?: ""}\n" + bot.summary(); color = BAD
+                message = tr("st_broke", "err" to (e.javaClass.simpleName + " " + (e.message ?: ""))) + "\n" + bot.summary(); color = BAD
             }
             working = false
             ui.post { setRunningUi(false); refreshStats(); setStatus(message, color); showPanel(true) }
@@ -490,11 +509,11 @@ class OverlayService : Service() {
                 val shot = frame.clone()
                 for (m in marks) Imgproc.circle(shot, Point(m[0].toDouble(), m[1].toDouble()), 18, Scalar(0.0, 0.0, 255.0), 3)
                 val path = saveMat(shot, "look")
-                ui.post { setStatus(text + (path?.let { "\nsaved: $it" } ?: ""), TEXT) }
+                ui.post { setStatus(text + (path?.let { "\n" + tr("st_saved", "path" to it) } ?: ""), TEXT) }
             } catch (e: Stop) {
-                ui.post { setStatus(e.message ?: "couldnt look.", BAD) }
+                ui.post { setStatus(e.message ?: tr("st_cantlook"), BAD) }
             } catch (e: Exception) {
-                ui.post { setStatus("error: ${e.message}", BAD) }
+                ui.post { setStatus(tr("st_error", "msg" to (e.message ?: "")), BAD) }
             }
         }.also { it.isDaemon = true; it.start() }
     }

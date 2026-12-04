@@ -18,6 +18,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("stretch", false)
         set(v) = p.edit().putBoolean("stretch", v).apply()
 
+    /** Chosen language code; null until the person picks one on first launch. */
+    var lang: String?
+        get() = p.getString("lang", null)
+        set(v) = p.edit().putString("lang", v).apply()
+
     var slow: Boolean
         get() = p.getBoolean("slow", false)
         set(v) = p.edit().putBoolean("slow", v).apply()
