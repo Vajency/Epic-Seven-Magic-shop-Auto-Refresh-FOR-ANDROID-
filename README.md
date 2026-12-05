@@ -1,6 +1,5 @@
-# itu's bot (android)
+# itus bor (android) 
 
-Android port of the itu's bot / nixieda's [secret-shop-helper](https://github.com/nixieda/secret-shop-helper) (MIT).
 A small floating cat panel that sits on top of Epic Seven, refreshes the Secret Shop and buys
 Covenant Bookmarks and Mystic Medals (Friendship Points optional).
 
