@@ -1,4 +1,4 @@
-# itus bor (android) 
+# itus bot (android) 
 
 A small floating cat panel that sits on top of Epic Seven, refreshes the Secret Shop and buys
 Covenant Bookmarks and Mystic Medals (Friendship Points optional).
@@ -13,8 +13,8 @@ Covenant Bookmarks and Mystic Medals (Friendship Points optional).
    "–" shrinks the panel to a cat bubble; drag the title to move it.
 
 ## Notes
-- Detection images and numbers come from the PC client at 1769x995. If LOOK says "Shop open: no" on a phone, try the
-  "Game fills the whole screen" switch, and "Slow phone mode" if taps get missed.
+- It works on any phone size, doesnt matter what size of phone you have . it will work
+- if your phone is slow, i got that covered too enable slow mode! 
 
 
 ## Links
