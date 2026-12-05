@@ -1,4 +1,4 @@
-# itus bot (android) 
+# itu's bot (android) 
 
 A small floating cat panel that sits on top of Epic Seven, refreshes the Secret Shop and buys
 Covenant Bookmarks and Mystic Medals (Friendship Points optional).
