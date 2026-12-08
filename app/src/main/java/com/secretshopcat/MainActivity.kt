@@ -3,6 +3,8 @@ package com.secretshopcat
 import android.Manifest
 import android.app.Activity
 import android.app.Dialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -17,10 +19,15 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.Window
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.InputType
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 private const val REQ_CAPTURE = 42
 private const val BG = 0xFF0A1328.toInt()
@@ -64,10 +71,17 @@ class MainActivity : Activity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
     }
 
-    private fun linkText(label: String, shown: String, url: String) = text("$label  $shown", 13f, ACCENT, true).apply {
-        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(10), dp(8), dp(10))
+    /** cute tappable box for a link: tinted fill, colored border, little color chip, small label + the address. */
+    private fun linkBox(label: String, shown: String, url: String, fill: Int, line: Int, hi: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = box(fill, 10).apply { setStroke(dp(2), line) }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        addView(android.view.View(context).apply { background = box(line, 3) }, LinearLayout.LayoutParams(dp(10), dp(36)).apply { rightMargin = dp(12) })
+        val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(label, 11f, MUTED))
+        col.addView(text(shown, 14f, hi, true))
+        addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         setOnClickListener { openLink(url) }
     }
 
@@ -121,15 +135,24 @@ class MainActivity : Activity() {
             button(tr("c2_btn"), EDGE) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         card(tr("c3_title"), tr("c3_body"), null, startBtn)
 
-        col.addView(linkText(tr("link_discord"), "discord.gg/EpUtBnFBbg", DISCORD_URL), LinearLayout.LayoutParams(-1, -2))
-        col.addView(linkText(tr("link_youtube"), "youtube.com/@baloneybalobal", YOUTUBE_URL), LinearLayout.LayoutParams(-1, -2))
+        // totals over every run
+        val life = tr("stat_refreshes") + " " + prefs.lifeRefreshes + "   " + tr("stat_bookmarks") + " " + prefs.lifeBookmarks +
+            "   " + tr("stat_medals") + " " + prefs.lifeMedals + "\n" + tr("sum_gold", "n" to "%,d".format(prefs.lifeGold))
+        card(tr("life_title"), life, null, button(tr("life_reset"), EDGE) { prefs.resetLifetime(); buildUi() })
+
+        col.addView(linkBox(tr("link_discord"), "discord.gg/EpUtBnFBbg", DISCORD_URL, 0xFF1B2250.toInt(), 0xFF5865F2.toInt(), 0xFFB4BCFF.toInt()),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        col.addView(linkBox(tr("link_youtube"), "youtube.com/@baloneybalobal", YOUTUBE_URL, 0xFF3A1420.toInt(), 0xFFFF4D5E.toInt(), 0xFFFFB3BC.toInt()),
+            LinearLayout.LayoutParams(-1, -2))
         col.addView(text(tr("discord_note"), 12f, GOLD, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(6), dp(4), dp(14))
+            setPadding(dp(4), dp(12), dp(4), dp(16))
         }, LinearLayout.LayoutParams(-1, -2))
 
         col.addView(button(tr("lang_label") + ": " + Lang.nameOf(Lang.code), EDGE) { showLanguageDialog(first = false) },
             LinearLayout.LayoutParams(-1, -2))
+        col.addView(button(tr("dbg_btn"), EDGE) { copyDebugInfo() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(col) })
         refreshStates()
@@ -156,17 +179,47 @@ class MainActivity : Activity() {
 
     private fun showLanguageDialog(first: Boolean) {
         popup(cancelable = !first) { body, d ->
-            body.addView(text(tr("lang_title"), 16f, GOLD, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(12)) })
-            for ((code, name) in Lang.options) {
-                body.addView(button(name, if (code == Lang.code) ACCENT else EDGE) {
-                    prefs.lang = code
-                    Lang.code = code
-                    d.dismiss()
-                    buildUi()
-                    if (first) showDiscordPopup()
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            body.addView(text(tr("lang_title"), 16f, GOLD, true).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(10)) })
+
+            val search = EditText(this).apply {
+                hint = tr("lang_search"); setHintTextColor(MUTED); setTextColor(TEXT)
+                typeface = Typeface.MONOSPACE; textSize = 14f
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                setSingleLine(true)
+                background = box(PANEL, 4).apply { setStroke(dp(2), EDGE) }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
             }
-        }
+            body.addView(search, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+
+            val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val scroll = ScrollView(this).apply { addView(list) }
+            // fixed height so the popup never grows into a long page, the list scrolls inside it
+            body.addView(scroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.42).toInt()))
+
+            fun fill(query: String) {
+                list.removeAllViews()
+                val q = query.trim().lowercase()
+                val shown = Lang.options.filter { (code, name) ->
+                    q.isEmpty() || name.lowercase().contains(q) || code.contains(q) || (Lang.tags[code] ?: "").contains(q)
+                }
+                if (shown.isEmpty()) list.addView(text(tr("lang_none"), 13f, MUTED).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(16)) })
+                for ((code, name) in shown) {
+                    list.addView(button(name, if (code == Lang.code) ACCENT else EDGE) {
+                        prefs.lang = code
+                        Lang.code = code
+                        d.dismiss()
+                        buildUi()
+                        if (first) showDiscordPopup()
+                    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+                }
+            }
+            fill("")
+            search.addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { fill(e?.toString() ?: "") }
+                override fun beforeTextChanged(t: CharSequence?, st: Int, c: Int, a: Int) {}
+                override fun onTextChanged(t: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
+        }.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     private fun showDiscordPopup() {
@@ -180,6 +233,20 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2))
             body.addView(button(tr("pop_later"), EDGE) { d.dismiss() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
+    }
+
+    /** Puts a short summary of the phone and the settings on the clipboard, for support. */
+    private fun copyDebugInfo() {
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" }
+        val dm = resources.displayMetrics
+        val info = "itu's bot $version\n" +
+            "android ${Build.VERSION.RELEASE} (api ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+            "screen ${dm.widthPixels}x${dm.heightPixels}, density ${dm.densityDpi}\n" +
+            "language ${Lang.code}, auto fit ${prefs.auto}, fills screen ${prefs.stretch}, slow ${prefs.slow}\n" +
+            "overlay ${Settings.canDrawOverlays(this)}, accessibility ${accessibilityOn()}"
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("itu's bot", info))
+        Toast.makeText(this, tr("dbg_copied"), Toast.LENGTH_SHORT).show()
     }
 
     // ---------------------------------------------------------------- state + capture

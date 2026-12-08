@@ -9,21 +9,62 @@ object Lang {
     val options = listOf(
         "en" to "english",
         "pt" to "português (brasil)",
+        "es" to "español",
+        "fr" to "français",
+        "de" to "deutsch",
+        "it" to "italiano",
+        "nl" to "nederlands",
+        "ru" to "русский",
+        "pl" to "polski",
+        "tr" to "türkçe",
+        "ar" to "العربية",
+        "hi" to "हिन्दी",
         "vi" to "tiếng việt",
         "id" to "bahasa indonesia",
+        "ms" to "bahasa melayu",
         "fil" to "filipino",
+        "ko" to "한국어",
+        "ja" to "日本語",
+        "zh" to "中文（简体）",
+        "zhtw" to "中文（繁體）",
+        "th" to "ไทย",
+    )
+
+    /** extra words the language search also matches (english names). */
+    val tags = mapOf(
+        "en" to "english",
+        "pt" to "portuguese portugues brasil brazil",
+        "es" to "spanish espanol",
+        "fr" to "french francais",
+        "de" to "german deutsch",
+        "it" to "italian",
+        "nl" to "dutch",
+        "ru" to "russian russkiy",
+        "pl" to "polish",
+        "tr" to "turkish turkce",
+        "ar" to "arabic",
+        "hi" to "hindi",
+        "vi" to "vietnamese viet",
+        "id" to "indonesian indonesia",
+        "ms" to "malay melayu",
+        "fil" to "filipino tagalog philippines",
+        "ko" to "korean hangul",
+        "ja" to "japanese nihongo",
+        "zh" to "chinese simplified mandarin zhongwen",
+        "zhtw" to "chinese traditional taiwan hk",
+        "th" to "thai",
     )
 
     fun nameOf(c: String) = options.firstOrNull { it.first == c }?.second ?: "english"
 
     fun t(key: String, vararg args: Pair<String, Any>): String {
-        var s = (all[code] ?: en)[key] ?: en[key] ?: key
+        var s = all[code]?.get(key) ?: extraKeys[code]?.get(key) ?: en[key] ?: extraKeys["en"]?.get(key) ?: key
         for ((k, v) in args) s = s.replace("{" + k + "}", v.toString())
         return s
     }
 
     private val all: Map<String, Map<String, String>> by lazy {
-        mapOf("en" to en, "pt" to pt, "vi" to vi, "id" to idn, "fil" to fil)
+        mapOf("en" to en, "pt" to pt, "vi" to vi, "id" to idn, "fil" to fil) + moreLangs + moreLangs2
     }
 
     private val en = mapOf(
@@ -73,6 +114,7 @@ object Lang {
         "b_listsame" to "list didnt change for 40 s after refreshing. check your internet and if the game took the skystones.",
         "b_refresh" to "refresh {n}", "b_refresh_of" to "refresh {n} of {total}",
         "user_stop" to "you stopped it.",
+        "lang_search" to "search language", "lang_none" to "nothing found",
     )
 
     private val pt = mapOf(
@@ -122,6 +164,7 @@ object Lang {
         "b_listsame" to "a lista não mudou por 40 s depois de renovar. confira sua internet e se o jogo cobrou as pedras celestes.",
         "b_refresh" to "renovação {n}", "b_refresh_of" to "renovação {n} de {total}",
         "user_stop" to "você parou.",
+        "lang_search" to "buscar idioma", "lang_none" to "nada encontrado",
     )
 
     private val vi = mapOf(
@@ -171,6 +214,7 @@ object Lang {
         "b_listsame" to "danh sách không đổi trong 40 giây sau khi làm mới. kiểm tra mạng và xem game có trừ skystones không.",
         "b_refresh" to "làm mới {n}", "b_refresh_of" to "làm mới {n}/{total}",
         "user_stop" to "bạn đã dừng.",
+        "lang_search" to "tìm ngôn ngữ", "lang_none" to "không có kết quả",
     )
 
     private val idn = mapOf(
@@ -220,6 +264,7 @@ object Lang {
         "b_listsame" to "daftar tidak berubah selama 40 detik setelah refresh. cek internetmu dan apakah game mengambil skystones.",
         "b_refresh" to "refresh {n}", "b_refresh_of" to "refresh {n} dari {total}",
         "user_stop" to "kamu menghentikannya.",
+        "lang_search" to "cari bahasa", "lang_none" to "tidak ada hasil",
     )
 
     private val fil = mapOf(
@@ -269,5 +314,6 @@ object Lang {
         "b_listsame" to "hindi nagbago ang listahan sa loob ng 40 s pagkatapos mag-refresh. tingnan ang internet mo at kung kinuha ng game ang skystones.",
         "b_refresh" to "refresh {n}", "b_refresh_of" to "refresh {n} ng {total}",
         "user_stop" to "ikaw ang huminto.",
+        "lang_search" to "maghanap ng wika", "lang_none" to "walang resulta",
     )
 }

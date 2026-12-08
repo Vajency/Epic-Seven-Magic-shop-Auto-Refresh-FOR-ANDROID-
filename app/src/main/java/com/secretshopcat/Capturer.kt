@@ -21,8 +21,14 @@ class Capturer(private val context: Context, private val projection: MediaProjec
     private var dpi = 0
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
-    @Volatile private var last: Mat? = null
-    @Volatile private var lastSize = 0
+
+    // newest full-screen frame (RGBA, our own copy) and the game-area picture made from it
+    private var raw: Mat? = null
+    private var rendered: Mat? = null
+    private var renderedRect: IntArray? = null
+
+    /** Result of auto fit: true = game stretched over the whole screen, false = centred 16:9, null = not decided yet. */
+    @Volatile var autoStretch: Boolean? = null
 
     // game area on screen, in screen pixels (x, y, w, h)
     @Volatile var gameRect = intArrayOf(0, 0, 1, 1)
@@ -53,54 +59,104 @@ class Capturer(private val context: Context, private val projection: MediaProjec
         }
         reader?.close()
         reader = newReader
-        last = null
+        raw?.release()
+        raw = null
+        rendered = null
+        autoStretch = null
+    }
+
+    private fun fullRect() = intArrayOf(0, 0, width, height)
+
+    /** Centred 16:9 area. */
+    private fun centredRect(): IntArray {
+        val target = BASE_W.toDouble() / BASE_H
+        return if (width.toDouble() / height > target) {
+            val gw = (height * target).toInt()
+            intArrayOf((width - gw) / 2, 0, gw, height)
+        } else {
+            val gh = (width / target).toInt()
+            intArrayOf(0, (height - gh) / 2, width, gh)
+        }
     }
 
     private fun computeGameRect() {
-        if (settings.stretch) {
-            gameRect = intArrayOf(0, 0, width, height)
-            return
-        }
-        val target = BASE_W.toDouble() / BASE_H
-        if (width.toDouble() / height > target) {
-            val gw = (height * target).toInt()
-            gameRect = intArrayOf((width - gw) / 2, 0, gw, height)
-        } else {
-            val gh = (width / target).toInt()
-            gameRect = intArrayOf(0, (height - gh) / 2, width, gh)
+        val stretch = if (settings.auto) (autoStretch ?: settings.stretch) else settings.stretch
+        gameRect = if (stretch) fullRect() else centredRect()
+    }
+
+    /** Takes the newest frame from the reader, if there is a new one. */
+    private fun pull() {
+        val image = reader?.acquireLatestImage() ?: return
+        try {
+            val plane = image.planes[0]
+            val full = Mat(image.height, image.width, CvType.CV_8UC4, plane.buffer, plane.rowStride.toLong())
+            val copy = full.clone()
+            raw?.release()
+            raw = copy
+            rendered = null
+        } finally {
+            image.close()
         }
     }
 
-    /** Newest frame of the game area. Waits up to ~3 s for the first one. */
+    /** Waits up to ~3 s for the first frame. */
+    private fun waitForFrame() {
+        val deadline = System.currentTimeMillis() + 3000
+        while (true) {
+            pull()
+            if (raw != null) return
+            if (System.currentTimeMillis() > deadline) throw Stop("Screen capture gave no image. Reopen the app and allow screen capture again.")
+            Thread.sleep(20)
+        }
+    }
+
+    /** Cuts the given screen area out of the newest frame and resizes it to the 1769x995 game frame. */
+    private fun render(g: IntArray): Mat {
+        val full = raw!!
+        val cropped = Mat(full, Rect(g[0], g[1], minOf(g[2], full.cols() - g[0]), minOf(g[3], full.rows() - g[1])))
+        val bgr = Mat()
+        Imgproc.cvtColor(cropped, bgr, Imgproc.COLOR_RGBA2BGR)
+        val out = Mat()
+        val interp = if (bgr.cols() > BASE_W) Imgproc.INTER_AREA else Imgproc.INTER_LINEAR
+        Imgproc.resize(bgr, out, Size(BASE_W.toDouble(), BASE_H.toDouble()), 0.0, 0.0, interp)
+        bgr.release()
+        return out
+    }
+
+    /** Newest frame of the game area. */
     @Synchronized
     fun capture(): Mat {
         ensureSize()
         computeGameRect()
-        val deadline = System.currentTimeMillis() + 3000
-        while (true) {
-            val image = reader?.acquireLatestImage()
-            if (image != null) {
-                try {
-                    val plane = image.planes[0]
-                    val full = Mat(image.height, image.width, CvType.CV_8UC4, plane.buffer, plane.rowStride.toLong())
-                    val g = gameRect
-                    val cropped = Mat(full, Rect(g[0], g[1], minOf(g[2], full.cols() - g[0]), minOf(g[3], full.rows() - g[1])))
-                    val bgr = Mat()
-                    Imgproc.cvtColor(cropped, bgr, Imgproc.COLOR_RGBA2BGR)
-                    val out = Mat()
-                    val interp = if (bgr.cols() > BASE_W) Imgproc.INTER_AREA else Imgproc.INTER_LINEAR
-                    Imgproc.resize(bgr, out, Size(BASE_W.toDouble(), BASE_H.toDouble()), 0.0, 0.0, interp)
-                    bgr.release()
-                    last = out
-                } finally {
-                    image.close()
-                }
-                return last!!
-            }
-            last?.let { return it }
-            if (System.currentTimeMillis() > deadline) throw Stop("Screen capture gave no image. Reopen the app and allow screen capture again.")
-            Thread.sleep(20)
-        }
+        waitForFrame()
+        val g = gameRect
+        val cached = rendered
+        if (cached != null && renderedRect.contentEquals(g)) return cached
+        val out = render(g)
+        rendered = out
+        renderedRect = g.clone()
+        return out
+    }
+
+    /**
+     * Auto fit: tries both layouts (centred 16:9 and stretched over the whole screen) on the shop's refresh button
+     * and keeps the one that matches better. Call it while the shop is open. If it cannot tell, nothing changes.
+     */
+    @Synchronized
+    fun autoFit(shop: Mat) {
+        ensureSize()
+        val aspect = width.toDouble() / height
+        val target = BASE_W.toDouble() / BASE_H
+        if (Math.abs(aspect / target - 1.0) < 0.03) { autoStretch = false; rendered = null; return }
+        waitForFrame()
+        val a = render(centredRect())
+        val b = render(fullRect())
+        val scoreCentred = Vision.bestMatch(a, SHOP_REGION, shop).score
+        val scoreStretched = Vision.bestMatch(b, SHOP_REGION, shop).score
+        a.release(); b.release()
+        if (maxOf(scoreCentred, scoreStretched) < 0.5) return
+        autoStretch = scoreStretched > scoreCentred + 0.02
+        rendered = null
     }
 
     /** Game-frame point -> screen pixel. */

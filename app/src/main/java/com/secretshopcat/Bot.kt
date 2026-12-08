@@ -25,6 +25,7 @@ class Bot(
     var end: Any? = null           // "stones", "gold" or the Item whose goal was reached
     private var freeGreen = 0.0
     private var newList = false
+    private var started = false
     private var unseen: MutableList<Item> = ArrayList()
     private val listsWithoutSeeing = HashMap<Item, Int>()
 
@@ -95,10 +96,23 @@ class Bot(
         }
     }
 
-    private fun requireShop(frame: Mat) {
-        if (Vision.isBlank(frame)) throw Stop(tr("b_black"))
-        if (!inShop(frame)) throw Stop(tr("b_notopen"))
-        freeGreen = Vision.greenFraction(frame, REFRESH_STRIP)
+    /** Checks we are in the shop. Mid-run it waits (up to PAUSE_SECONDS) for the shop to come back instead of stopping. */
+    private fun requireShop(frame: Mat): Mat {
+        var f = frame
+        if (Vision.isBlank(f)) throw Stop(tr("b_black"))
+        if (!inShop(f)) {
+            if (!started) throw Stop(tr("b_notopen"))
+            log(tr("b_paused"))
+            val begin = now()
+            while (now() - begin < PAUSE_SECONDS) {
+                io.wait(0.5)
+                f = io.capture()
+                if (!Vision.isBlank(f) && inShop(f)) break
+            }
+            if (!inShop(f)) throw Stop(tr("b_notopen"))
+        }
+        freeGreen = Vision.greenFraction(f, REFRESH_STRIP)
+        return f
     }
 
     // ---------- limits ----------
@@ -216,7 +230,7 @@ class Bot(
         val missing = ArrayList(items)
         unseen = missing
         for ((view, seconds) in listOf(SECONDS_LOOKING_TOP, SECONDS_LOOKING_END).withIndex()) {
-            requireShop(frame)
+            frame = requireShop(frame)
             frame = buyWhatShowsUp(frame, missing, seconds)
             if (end != null || missing.isEmpty() || view == 1) return frame
             frame = scrollDown()
@@ -261,8 +275,8 @@ class Bot(
         }
     }
 
-    private fun refresh(before: Mat): Mat {
-        requireShop(before)
+    private fun refresh(first: Mat): Mat {
+        val before = requireShop(first)
         val action = tr("act_refreshing")
         val (button, _) = openDialog(REFRESH_BUTTON, screens.getValue("confirm"), DX_CONFIRM, action)
         confirm(button, screens.getValue("confirm"), action)
@@ -282,7 +296,8 @@ class Bot(
     fun run(limits: Limits) {
         this.limits = limits
         var frame = stableFrame().first
-        requireShop(frame)
+        frame = requireShop(frame)
+        started = true
         frame = sweepList(goToTop(frame))
         while (end == null) {
             end = limitReached()

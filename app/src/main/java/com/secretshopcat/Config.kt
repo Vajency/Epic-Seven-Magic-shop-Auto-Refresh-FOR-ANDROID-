@@ -63,6 +63,7 @@ const val LIST_STILL_THRESHOLD = 1.5
 const val LIST_OTHER_THRESHOLD = 0.75
 const val CLEAR_SCREEN_FRACTION = 0.85
 const val REFRESH_COST = 3
+const val PAUSE_SECONDS = 120.0
 
 data class Item(
     val key: String,

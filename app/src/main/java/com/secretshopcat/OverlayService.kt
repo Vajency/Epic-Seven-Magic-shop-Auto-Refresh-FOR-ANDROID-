@@ -90,6 +90,9 @@ class OverlayService : Service() {
     private lateinit var lookBtn: TextView
     private lateinit var stonesInput: EditText
     private lateinit var stonesNote: TextView
+    private lateinit var goalBookInput: EditText
+    private lateinit var goalMedalInput: EditText
+    private var typingView: EditText? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -209,7 +212,7 @@ class OverlayService : Service() {
     ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(8); y = dp(8) }
 
     /** Lets a view drag the window; a short press without movement counts as a tap. */
-    private fun makeDraggable(handle: View, params: WindowManager.LayoutParams, target: View, onTap: (() -> Unit)? = null) {
+    private fun makeDraggable(handle: View, params: WindowManager.LayoutParams, target: View, onTap: (() -> Unit)? = null, onMoved: (() -> Unit)? = null) {
         var sx = 0f; var sy = 0f; var px = 0; var py = 0; var moved = false
         handle.setOnTouchListener { _, e ->
             when (e.action) {
@@ -220,7 +223,7 @@ class OverlayService : Service() {
                     if (moved) { params.x = px + dx; params.y = py + dy; wm.updateViewLayout(target, params) }
                     true
                 }
-                MotionEvent.ACTION_UP -> { if (!moved) onTap?.invoke(); true }
+                MotionEvent.ACTION_UP -> { if (!moved) onTap?.invoke() else onMoved?.invoke(); true }
                 else -> false
             }
         }
@@ -255,7 +258,12 @@ class OverlayService : Service() {
         tabs.addView(tabBtn(tr("quit")) { if (working) stopFlag = true; shutdown() }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         rootParams = layoutParams()
-        makeDraggable(header, rootParams, root)
+        if (settings.panelX >= 0 && settings.panelY >= 0) {
+            val dm = resources.displayMetrics
+            rootParams.x = settings.panelX.coerceIn(0, maxOf(0, dm.widthPixels - dp(120)))
+            rootParams.y = settings.panelY.coerceIn(0, maxOf(0, dm.heightPixels - dp(120)))
+        }
+        makeDraggable(header, rootParams, root, null) { settings.panelX = rootParams.x; settings.panelY = rootParams.y }
 
         status = label("", 12f, MUTED).apply { setPadding(0, dp(6), 0, dp(2)); maxLines = 4 }
         stats = label("", 12f, GOLD)
@@ -297,6 +305,19 @@ class OverlayService : Service() {
         settingsBox.addView(stonesInput, LinearLayout.LayoutParams(-1, -2))
         stonesNote = label("", 11f, MUTED).apply { gravity = Gravity.END }
         settingsBox.addView(stonesNote)
+        settingsBox.addView(label(tr("goal_title"), 12f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        goalBookInput = goalField(settings.goalBookmark)
+        goalMedalInput = goalField(settings.goalMedal)
+        val goalRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((input, name) in listOf(goalBookInput to tr("stat_bookmarks"), goalMedalInput to tr("stat_medals"))) {
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(label(name, 11f, MUTED))
+            col.addView(input, LinearLayout.LayoutParams(-1, -2))
+            goalRow.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        }
+        settingsBox.addView(goalRow, LinearLayout.LayoutParams(-1, -2))
+        settingsBox.addView(label(tr("goal_note"), 11f, MUTED))
+        settingsBox.addView(check(tr("opt_auto"), settings.auto) { settings.auto = it })
         settingsBox.addView(check(tr("opt_stretch"), settings.stretch) { settings.stretch = it })
         settingsBox.addView(check(tr("opt_slow"), settings.slow) { settings.slow = it })
         root.addView(settingsBox, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -315,10 +336,39 @@ class OverlayService : Service() {
         startBob(false)
     }
 
+    /** Small number box for an optional goal (empty = no goal). */
+    private fun goalField(value: Int) = EditText(this).apply {
+        if (value > 0) setText(value.toString())
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+        setTextColor(GOLD)
+        setHintTextColor(MUTED)
+        hint = "-"
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        inputType = InputType.TYPE_CLASS_NUMBER
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        gravity = Gravity.CENTER
+        filters = arrayOf(InputFilter.LengthFilter(6))
+        background = pill(0xFF08101F.toInt()).apply { setStroke(dp(1), ACCENT) }
+        setPadding(dp(6), dp(5), dp(6), dp(5))
+        setSelectAllOnFocus(true)
+        val me = this
+        setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_DOWN && !typing) enableTyping(true, me); false }
+        setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { finishTyping(); true } else false
+        }
+    }
+
+    private fun saveGoals() {
+        settings.goalBookmark = goalBookInput.text.toString().toIntOrNull() ?: 0
+        settings.goalMedal = goalMedalInput.text.toString().toIntOrNull() ?: 0
+    }
+
     /** The panel normally never takes focus (so the game keeps it). While typing, it does, so the keyboard can open. */
-    private fun enableTyping(on: Boolean) {
+    private fun enableTyping(on: Boolean, field: EditText? = null) {
         if (root.parent == null || typing == on) return
         typing = on
+        if (on) typingView = field ?: stonesInput
+        val view = typingView ?: stonesInput
         val flags = rootParams.flags
         rootParams.flags = if (on) flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         else flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -326,11 +376,11 @@ class OverlayService : Service() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         if (on) {
             ui.postDelayed({
-                if (typing) { stonesInput.requestFocus(); imm.showSoftInput(stonesInput, InputMethodManager.SHOW_IMPLICIT) }
+                if (typing) { view.requestFocus(); imm.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT) }
             }, 150)
         } else {
-            stonesInput.clearFocus()
-            imm.hideSoftInputFromWindow(stonesInput.windowToken, 0)
+            view.clearFocus()
+            imm.hideSoftInputFromWindow(view.windowToken, 0)
         }
     }
 
@@ -339,6 +389,7 @@ class OverlayService : Service() {
         val typed = stonesInput.text.toString().toIntOrNull()
         if (typed != null && typed >= REFRESH_COST) settings.stones = typed
         stonesInput.setText(settings.stones.toString())
+        saveGoals()
         enableTyping(false)
         showStonesNote()
     }
@@ -463,6 +514,7 @@ class OverlayService : Service() {
             setStatus(tr("st_type_stones", "n" to REFRESH_COST), BAD); return
         }
         settings.stones = typed
+        saveGoals()
         if (typing) finishTyping()
         startRun(items)
     }
@@ -471,7 +523,10 @@ class OverlayService : Service() {
         working = true; stopFlag = false
         setRunningUi(true)
         setStatus(tr("st_starting"), TEXT)
-        val limits = Limits(stones = settings.stones)
+        val goals = HashMap<Item, Int>()
+        if (settings.goalBookmark > 0) goals[ITEMS[0]] = settings.goalBookmark
+        if (settings.goalMedal > 0) goals[ITEMS[1]] = settings.goalMedal
+        val limits = Limits(stones = settings.stones, units = goals)
         val io = io()
         botThread = Thread {
             val bot = Bot(io, models, screens, items) { msg -> ui.post { setStatus(msg, TEXT) } }
@@ -482,6 +537,7 @@ class OverlayService : Service() {
             var color = OK
             try {
                 io.wait(1.0)
+                fitScreen()
                 bot.run(limits)
                 message = tr("st_done") + "\n" + bot.summary()
             } catch (e: UserStop) {
@@ -493,6 +549,11 @@ class OverlayService : Service() {
                 saveShot("error")
                 message = tr("st_broke", "err" to (e.javaClass.simpleName + " " + (e.message ?: ""))) + "\n" + bot.summary(); color = BAD
             }
+            try {
+                settings.addLifetime(bot.refreshes, bot.bought(ITEMS[0]) * ITEMS[0].quantity,
+                    bot.bought(ITEMS[1]) * ITEMS[1].quantity, bot.goldSpent())
+            } catch (_: Exception) {}
+            if (color != MUTED) notifyDone(message)
             working = false
             ui.post { setRunningUi(false); refreshStats(); setStatus(message, color); showPanel(true) }
         }.also { it.isDaemon = true; it.start() }
@@ -503,6 +564,7 @@ class OverlayService : Service() {
         if (working) return
         Thread {
             try {
+                fitScreen()
                 val frame = capturer!!.capture()
                 val bot = Bot(io(), models, screens, ITEMS.filter { settings.itemOn(it) }) {}
                 val (text, marks) = bot.look(frame)
@@ -516,6 +578,28 @@ class OverlayService : Service() {
                 ui.post { setStatus(tr("st_error", "msg" to (e.message ?: "")), BAD) }
             }
         }.also { it.isDaemon = true; it.start() }
+    }
+
+    /** Auto fit: let the capturer work out how the game sits on this screen. Never blocks a run if it fails. */
+    private fun fitScreen() {
+        if (!settings.auto) return
+        try { capturer?.autoFit(screens.getValue("shop")) } catch (_: Exception) {}
+    }
+
+    /** A notification (with the default sound) when a run ends on its own. */
+    private fun notifyDone(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(NotificationChannel("done", "itu's bot finished", NotificationManager.IMPORTANCE_DEFAULT))
+            val n = Notification.Builder(this, "done")
+                .setContentTitle(tr("notif_done_title"))
+                .setContentText(text.lineSequence().firstOrNull() ?: "")
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setSmallIcon(R.drawable.cat)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(2, n)
+        } catch (_: Exception) {}
     }
 
     private fun saveShot(name: String) {
