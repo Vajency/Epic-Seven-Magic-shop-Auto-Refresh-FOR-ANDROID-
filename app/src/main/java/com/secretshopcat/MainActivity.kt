@@ -43,6 +43,7 @@ private const val BAD = 0xFFFF8DA1.toInt()
 private const val DISCORD_URL = "https://discord.gg/EpUtBnFBbg"
 private const val YOUTUBE_URL = "https://www.youtube.com/@baloneybalobal"
 private const val WEBSITE_URL = "https://vajency.github.io"
+private const val TWITCH_URL = "https://www.twitch.tv/vajenc"
 
 /** false: the discord popup shows once, right after the first language pick. true: on every app open. */
 private const val DISCORD_POPUP_EVERY_LAUNCH = false
@@ -146,6 +147,8 @@ class MainActivity : Activity() {
         col.addView(linkBox(tr("link_youtube"), "youtube.com/@baloneybalobal", YOUTUBE_URL, 0xFF3A1420.toInt(), 0xFFFF4D5E.toInt(), 0xFFFFB3BC.toInt()),
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         col.addView(linkBox("website", "vajency.github.io", WEBSITE_URL, 0xFF12323A.toInt(), 0xFF2FB8A8.toInt(), 0xFF9FF3E8.toInt()),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        col.addView(linkBox("twitch", "twitch.tv/vajenc", TWITCH_URL, 0xFF2A1A4A.toInt(), 0xFF9146FF.toInt(), 0xFFD9C2FF.toInt()),
             LinearLayout.LayoutParams(-1, -2))
         col.addView(text(tr("discord_note"), 12f, GOLD, true).apply {
             gravity = Gravity.CENTER
