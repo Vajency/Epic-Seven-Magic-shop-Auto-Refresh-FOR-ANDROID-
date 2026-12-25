@@ -1,3 +1,5 @@
+**get it from the website, its easier:** https://vajency.github.io/android-macro/ (one click download, no github account needed, always the newest version)
+
 # itu's bot (android)
 
 Android port of the itu's bot / nixieda's [secret-shop-helper](https://github.com/nixieda/secret-shop-helper) (MIT).
